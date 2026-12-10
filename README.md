@@ -71,8 +71,8 @@ Then open the URL Streamlit prints (usually `http://localhost:8501`), enter a to
 
 ## How it works
 
-- `crew.py` defines the `Web Researcher` agent (role, goal, backstory, LLM), equips it with `SerperDevTool`, and defines a single task that produces a markdown research brief for `{topic}`.
-- `app.py` is a Streamlit UI that takes the topic from the user, runs `crew.kickoff(inputs={"topic": topic})`, and displays the resulting brief.
+- `crew.py` defines the `Web Researcher` agent (role, goal, backstory, LLM), equips it with `SerperDevTool`, and defines a single task that produces a markdown research brief for `{topic}`. The LLM provider and API key are resolved at runtime (via the sidebar or environment variables) instead of at import time.
+- `app.py` is a Streamlit UI with a sidebar where you choose your LLM provider (**OpenAI** or **Google Gemini**), paste your own API key, enter a research topic, and click **Start Research**. It runs `crew.kickoff(inputs={"topic": topic})` and displays the resulting brief.
 
 ## License
 

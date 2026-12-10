@@ -2,6 +2,10 @@
 
 A single agent ("Web Researcher") with a single task that researches any topic
 using the web and returns a structured research brief.
+
+The LLM provider and API key are resolved at runtime (via function arguments or
+environment variables) instead of at import time, so users can supply their own
+key through the UI (OpenAI or Google Gemini).
 """
 
 import os
@@ -11,27 +15,54 @@ from crewai_tools import SerperDevTool
 
 load_dotenv()
 
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 SERPER_API_KEY = os.getenv("SERPER_API_KEY")
 
-if not OPENAI_API_KEY:
-    raise ValueError(
-        "OPENAI_API_KEY is not set. Copy .env.example to .env and add your keys."
-    )
 
-# Configure the LLM for the agent
-llm = LLM(
-    model="gpt-4o-mini",
-    api_key=OPENAI_API_KEY,
-    temperature=0.5,
-)
+def _resolve_llm(provider: str, api_key: str | None, model: str | None) -> LLM:
+    """Build the LLM for the given provider, resolving the API key."""
+    provider = (provider or "openai").strip().lower()
 
-# Web search tool (reads SERPER_API_KEY from the environment automatically)
-search_tool = SerperDevTool()
+    if provider in ("google", "gemini"):
+        key = api_key or os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")
+        if not key:
+            raise ValueError(
+                "No Google/Gemini API key provided. Enter it in the sidebar or set "
+                "GOOGLE_API_KEY / GEMINI_API_KEY in your .env file."
+            )
+        model = model or "gemini/gemini-1.5-flash"
+        return LLM(model=model, api_key=key, temperature=0.5)
+
+    # Default: OpenAI
+    key = api_key or os.getenv("OPENAI_API_KEY")
+    if not key:
+        raise ValueError(
+            "No OpenAI API key provided. Enter it in the sidebar or set "
+            "OPENAI_API_KEY in your .env file."
+        )
+    model = model or "gpt-4o-mini"
+    return LLM(model=model, api_key=key, temperature=0.5)
 
 
-def build_crew():
-    """Build and return the CrewAI crew with one agent and one task."""
+def build_crew(
+    api_key: str | None = None,
+    provider: str | None = None,
+    model: str | None = None,
+) -> Crew:
+    """Build a crew with the given LLM credentials.
+
+    Parameters
+    ----------
+    api_key:
+        LLM API key. Falls back to environment variables when not given.
+    provider:
+        "openai" (default) or "google"/"gemini".
+    model:
+        Optional model name. Defaults to gpt-4o-mini or gemini/gemini-1.5-flash.
+    """
+    provider = (provider or os.getenv("LLM_PROVIDER", "openai")).strip().lower()
+    llm = _resolve_llm(provider, api_key, model)
+
+    search_tool = SerperDevTool()
 
     researcher = Agent(
         role="Web Researcher",
@@ -74,21 +105,21 @@ def build_crew():
         agent=researcher,
     )
 
-    crew = Crew(
+    return Crew(
         agents=[researcher],
         tasks=[research_task],
         process=Process.sequential,
         verbose=True,
     )
 
-    return crew
 
-
-# Module-level crew instance reused by the UI
-research_crew = build_crew()
-
-
-def run_research(topic: str) -> str:
+def run_research(
+    topic: str,
+    api_key: str | None = None,
+    provider: str | None = None,
+    model: str | None = None,
+) -> str:
     """Run the research crew for a given topic and return the research brief."""
-    result = research_crew.kickoff(inputs={"topic": topic})
+    crew = build_crew(api_key=api_key, provider=provider, model=model)
+    result = crew.kickoff(inputs={"topic": topic})
     return str(result)
