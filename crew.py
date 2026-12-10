@@ -78,7 +78,7 @@ def _resolve_llm(provider: str, api_key: str | None, model: str | None) -> LLM:
                 "No Google/Gemini API key provided. Enter it in the sidebar or set "
                 "GOOGLE_API_KEY / GEMINI_API_KEY in your environment."
             )
-        model = model or "gemini/gemini-2.0-flash"
+        model = model or "gemini/gemini-3.8-flash"
         return LLM(model=model, api_key=key, temperature=0.5)
 
     key = api_key or os.getenv("OPENAI_API_KEY")

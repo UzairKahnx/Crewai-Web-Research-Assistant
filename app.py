@@ -33,7 +33,7 @@ with st.sidebar:
     )
     provider_key = "google" if provider_label == "Google Gemini" else "openai"
     default_model = (
-        "gemini/gemini-2.0-flash" if provider_key == "google" else "gpt-4o-mini"
+        "gemini/gemini-3.8-flash" if provider_key == "google" else "gpt-4o-mini"
     )
     api_key = st.text_input(
         f"{provider_label} API key",
@@ -48,8 +48,7 @@ with st.sidebar:
         "Model (optional)",
         value=default_model,
         help=(
-            "Leave as-is, or try another current model such as "
-            "gemini/gemini-2.5-flash"
+            "Leave as-is, or enter another available model name"
             if provider_key == "google"
             else "Leave as-is or enter another OpenAI model name."
         ),

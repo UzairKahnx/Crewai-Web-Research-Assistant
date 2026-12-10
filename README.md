@@ -80,7 +80,7 @@ Then open the URL Streamlit prints (usually `http://localhost:8501`), enter a to
 2. `streamlit run app.py`
 3. In the sidebar, paste your LLM API key (Google Gemini by default), enter a topic, and click **Start Research**.
 
-Get a free Gemini key at https://aistudio.google.com/app/apikey. The default model is `gemini/gemini-2.0-flash`; you can change it in the sidebar if needed.
+Get a free Gemini key at https://aistudio.google.com/app/apikey. The default model is `gemini/gemini-3.8-flash`; you can change it in the sidebar if needed.
 
 No search API key and no `.env` file are required.
 
