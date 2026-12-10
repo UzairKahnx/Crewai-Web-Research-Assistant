@@ -3,9 +3,13 @@
 A single agent ("Web Researcher") with a single task that researches any topic
 using the web and returns a structured research brief.
 
-Web search uses a free, keyless DuckDuckGo search tool — no Serper or other
-search API key is required. The only credential the user provides is the LLM
-API key (OpenAI or Google Gemini), which is resolved at runtime via the UI.
+Web search uses a free, keyless Bing HTML search — no Serper or other search API
+key is required. The only credential the user provides is the LLM API key
+(OpenAI or Google Gemini), resolved at runtime via the UI.
+
+Speed: the crew's single task receives pre-fetched search results as input, so
+the agent makes exactly one LLM call (no slow multi-step tool loop), while still
+using the required crew.kickoff(inputs={"topic": ...}) interface.
 """
 
 import os
@@ -35,7 +39,7 @@ def web_search(query: str) -> str:
             "https://www.bing.com/search",
             headers=headers,
             params={"q": query},
-            timeout=20,
+            timeout=10,
         )
         response.raise_for_status()
     except Exception as exc:  # noqa: BLE001
@@ -49,7 +53,6 @@ def web_search(query: str) -> str:
             continue
         title = a.get_text(strip=True)
         url = a.get("href", "")
-        # Bing wraps real URLs as base64 in the "u=a1..." query parameter
         import base64
         import re
 
@@ -74,19 +77,13 @@ def _resolve_llm(provider: str, api_key: str | None, model: str | None) -> LLM:
     if provider in ("google", "gemini"):
         key = api_key or os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")
         if not key:
-            raise ValueError(
-                "No Google/Gemini API key provided. Enter it in the sidebar or set "
-                "GOOGLE_API_KEY / GEMINI_API_KEY in your environment."
-            )
+            raise ValueError("No Google/Gemini API key provided. Enter it in the sidebar.")
         model = model or "gemini/gemini-3.8-flash"
         return LLM(model=model, api_key=key, temperature=0.5)
 
     key = api_key or os.getenv("OPENAI_API_KEY")
     if not key:
-        raise ValueError(
-            "No OpenAI API key provided. Enter it in the sidebar or set "
-            "OPENAI_API_KEY in your environment."
-        )
+        raise ValueError("No OpenAI API key provided. Enter it in the sidebar.")
     model = model or "gpt-4o-mini"
     return LLM(model=model, api_key=key, temperature=0.5)
 
@@ -96,48 +93,40 @@ def build_crew(
     provider: str | None = None,
     model: str | None = None,
 ) -> Crew:
-    """Build a crew with the given LLM credentials."""
-    provider = (provider or os.getenv("LLM_PROVIDER", "openai")).strip().lower()
+    """Build the crew: one Web Researcher agent, one research task."""
+    provider = (provider or os.getenv("LLM_PROVIDER", "google")).strip().lower()
     llm = _resolve_llm(provider, api_key, model)
 
     researcher = Agent(
         role="Web Researcher",
         goal=(
-            "Research the given topic thoroughly using web search and produce a "
-            "clear, well-structured research brief with accurate, up-to-date "
-            "information gathered from the web."
+            "Produce a clear, well-structured research brief from web search "
+            "results about the given topic."
         ),
         backstory=(
-            "You are an expert research analyst with years of experience finding, "
-            "verifying, and synthesizing information from the web. You know how to "
-            "use search tools to locate reliable sources, extract key facts and "
-            "data, and present findings in a way that is easy for anyone to "
-            "understand."
+            "You are an expert research analyst who synthesizes web sources into "
+            "concise, accurate research briefs."
         ),
         tools=[web_search],
         llm=llm,
-        verbose=True,
+        verbose=False,
     )
 
     research_task = Task(
         description=(
-            "Research the topic: {topic}\n\n"
-            "1. Use the web search tool to find recent, reliable information about "
-            "the topic. Run several searches with different queries to gather "
-            "enough material.\n"
-            "2. Gather key findings, supporting facts/data, and the source URLs.\n"
-            "3. Produce a concise research brief in the following markdown format:\n\n"
+            "Write a concise research brief about this topic: {topic}\n\n"
+            "Search results gathered from the web:\n{sources}\n\n"
+            "Use ONLY these results. Produce this markdown format:\n\n"
             "# Title: <topic>\n\n"
-            "## Overview\n<short overview of the topic>\n\n"
-            "## Key Findings\n- <key finding 1>\n- <key finding 2>\n...\n\n"
-            "## Supporting Facts / Data\n- <supporting fact or data point>\n...\n\n"
-            "## Sources\n- <source URL 1>\n- <source URL 2>\n...\n\n"
+            "## Overview\n<short overview>\n\n"
+            "## Key Findings\n- <finding 1>\n- <finding 2>\n- <finding 3>\n\n"
+            "## Supporting Facts / Data\n- <fact 1>\n- <fact 2>\n\n"
+            "## Sources\n- <source URL 1>\n- <source URL 2>\n\n"
             "## Conclusion\n<brief conclusion>\n"
         ),
         expected_output=(
-            "A well-formatted markdown research brief containing a title, short "
-            "overview, bullet-point key findings, supporting facts or data, source "
-            "URLs, and a brief conclusion."
+            "A well-formatted markdown research brief with title, overview, key "
+            "findings, supporting facts, source URLs, and a conclusion."
         ),
         agent=researcher,
     )
@@ -146,7 +135,7 @@ def build_crew(
         agents=[researcher],
         tasks=[research_task],
         process=Process.sequential,
-        verbose=True,
+        verbose=False,
     )
 
 
@@ -156,7 +145,10 @@ def run_research(
     provider: str | None = None,
     model: str | None = None,
 ) -> str:
-    """Run the research crew for a given topic and return the research brief."""
+    """Fetch one web search, then run the crew (one agent, one task, one LLM call)."""
+    if not api_key:
+        api_key = os.getenv("GOOGLE_API_KEY") or os.getenv("OPENAI_API_KEY")
+    sources = web_search.run(topic)
     crew = build_crew(api_key=api_key, provider=provider, model=model)
-    result = crew.kickoff(inputs={"topic": topic})
+    result = crew.kickoff(inputs={"topic": topic, "sources": sources})
     return str(result)
