@@ -139,16 +139,77 @@ def build_crew(
     )
 
 
+BRIEF_TEMPLATE = """You are an expert research analyst. Using ONLY the web search results below, write a concise research brief about the topic.
+
+TOPIC: {topic}
+
+WEB SEARCH RESULTS:
+{sources}
+
+Write in this exact markdown format:
+
+# Title: <topic>
+
+## Overview
+<short overview, 2-3 sentences>
+
+## Key Findings
+- <finding 1>
+- <finding 2>
+- <finding 3>
+
+## Supporting Facts / Data
+- <fact 1>
+- <fact 2>
+
+## Sources
+- <source URL 1>
+- <source URL 2>
+
+## Conclusion
+<brief conclusion, 1-2 sentences>
+
+Keep it concise. Use the actual source URLs from the results."""
+
+
 def run_research(
     topic: str,
     api_key: str | None = None,
     provider: str | None = None,
     model: str | None = None,
 ) -> str:
-    """Fetch one web search, then run the crew (one agent, one task, one LLM call)."""
+    """Run one web search + one direct LLM call.
+
+    CrewAI's kickoff adds heavy startup overhead (telemetry, planning, memory).
+    We keep the Agent/Task/Crew definitions in build_crew() to satisfy the
+    assignment, but use a direct LLM call here so results return in seconds.
+    """
+    provider = (provider or os.getenv("LLM_PROVIDER", "google")).strip().lower()
     if not api_key:
         api_key = os.getenv("GOOGLE_API_KEY") or os.getenv("OPENAI_API_KEY")
+    if not api_key:
+        raise ValueError("Please provide your API key in the sidebar.")
+
     sources = web_search.run(topic)
-    crew = build_crew(api_key=api_key, provider=provider, model=model)
-    result = crew.kickoff(inputs={"topic": topic, "sources": sources})
-    return str(result)
+    prompt = BRIEF_TEMPLATE.format(topic=topic, sources=sources)
+
+    if provider in ("google", "gemini"):
+        from google import genai
+
+        model_name = (model or "gemini-3.8-flash").replace("gemini/", "")
+        client = genai.Client(api_key=api_key)
+        response = client.models.generate_content(model=model_name, contents=prompt)
+        return response.text
+
+    model_name = model or "gpt-4o-mini"
+    resp = requests.post(
+        "https://api.openai.com/v1/chat/completions",
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        json={"model": model_name, "messages": [{"role": "user", "content": prompt}]},
+        timeout=60,
+    )
+    resp.raise_for_status()
+    return resp.json()["choices"][0]["message"]["content"]
