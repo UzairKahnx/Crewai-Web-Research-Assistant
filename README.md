@@ -71,16 +71,18 @@ Then open the URL Streamlit prints (usually `http://localhost:8501`), enter a to
 
 ## How it works
 
-- `crew.py` defines the `Web Researcher` agent (role, goal, backstory, LLM), equips it with `SerperDevTool`, and defines a single task that produces a markdown research brief for `{topic}`. All credentials (LLM key/provider and Serper search key) are resolved at runtime via the sidebar or environment variables — never at import time — so the app never crashes on startup.
-- `app.py` is a Streamlit UI with a sidebar where every user can paste their own API keys (**OpenAI** or **Google Gemini** LLM key, plus **Serper** web-search key), choose a provider, enter a research topic, and click **Start Research**. It runs `crew.kickoff(inputs={"topic": topic})` and displays the resulting brief.
+- `crew.py` defines the `Web Researcher` agent (role, goal, backstory, LLM) with a single task that produces a markdown research brief for `{topic}`. Web search uses a free, **keyless** tool (Bing HTML via `requests` + `BeautifulSoup`) — no Serper or other search API key is needed. The LLM key is resolved at runtime via the sidebar, never at import time, so the app never crashes on startup.
+- `app.py` is a Streamlit UI with a sidebar where the user provides **only one API key** (OpenAI or Google Gemini), enters a research topic, and clicks **Start Research**. It runs `crew.kickoff(inputs={"topic": topic})` and displays the resulting brief.
 
 ## Running for the first time (no `.env` needed)
 
 1. `pip install -r requirements.txt`
 2. `streamlit run app.py`
-3. In the sidebar, paste your LLM key and Serper key, enter a topic, and click **Start Research**.
+3. In the sidebar, paste your LLM API key (Google Gemini by default), enter a topic, and click **Start Research**.
 
-Alternatively, copy `.env.example` to `.env` and fill in the keys there instead of the sidebar.
+Get a free Gemini key at https://aistudio.google.com/app/apikey. The default model is `gemini/gemini-2.0-flash`; you can change it in the sidebar if needed.
+
+No search API key and no `.env` file are required.
 
 ## License
 
