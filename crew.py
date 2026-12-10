@@ -3,9 +3,9 @@
 A single agent ("Web Researcher") with a single task that researches any topic
 using the web and returns a structured research brief.
 
-The LLM provider and API key are resolved at runtime (via function arguments or
-environment variables) instead of at import time, so users can supply their own
-key through the UI (OpenAI or Google Gemini).
+All credentials (LLM provider/key and Serper search key) are resolved at runtime
+via function arguments or environment variables — never at import time — so new
+users can paste their keys through the UI without editing any file.
 """
 
 import os
@@ -14,8 +14,6 @@ from crewai import Agent, Task, Crew, Process, LLM
 from crewai_tools import SerperDevTool
 
 load_dotenv()
-
-SERPER_API_KEY = os.getenv("SERPER_API_KEY")
 
 
 def _resolve_llm(provider: str, api_key: str | None, model: str | None) -> LLM:
@@ -27,7 +25,7 @@ def _resolve_llm(provider: str, api_key: str | None, model: str | None) -> LLM:
         if not key:
             raise ValueError(
                 "No Google/Gemini API key provided. Enter it in the sidebar or set "
-                "GOOGLE_API_KEY / GEMINI_API_KEY in your .env file."
+                "GOOGLE_API_KEY / GEMINI_API_KEY in your environment."
             )
         model = model or "gemini/gemini-1.5-flash"
         return LLM(model=model, api_key=key, temperature=0.5)
@@ -37,7 +35,7 @@ def _resolve_llm(provider: str, api_key: str | None, model: str | None) -> LLM:
     if not key:
         raise ValueError(
             "No OpenAI API key provided. Enter it in the sidebar or set "
-            "OPENAI_API_KEY in your .env file."
+            "OPENAI_API_KEY in your environment."
         )
     model = model or "gpt-4o-mini"
     return LLM(model=model, api_key=key, temperature=0.5)
@@ -47,8 +45,9 @@ def build_crew(
     api_key: str | None = None,
     provider: str | None = None,
     model: str | None = None,
+    serper_api_key: str | None = None,
 ) -> Crew:
-    """Build a crew with the given LLM credentials.
+    """Build a crew with the given LLM and search credentials.
 
     Parameters
     ----------
@@ -58,9 +57,20 @@ def build_crew(
         "openai" (default) or "google"/"gemini".
     model:
         Optional model name. Defaults to gpt-4o-mini or gemini/gemini-1.5-flash.
+    serper_api_key:
+        Serper search API key. Falls back to the SERPER_API_KEY env var.
     """
     provider = (provider or os.getenv("LLM_PROVIDER", "openai")).strip().lower()
     llm = _resolve_llm(provider, api_key, model)
+
+    # Make the Serper key available to SerperDevTool at search time.
+    if serper_api_key:
+        os.environ["SERPER_API_KEY"] = serper_api_key
+    elif not os.getenv("SERPER_API_KEY"):
+        raise ValueError(
+            "No Serper API key provided. Enter it in the sidebar or set "
+            "SERPER_API_KEY in your environment."
+        )
 
     search_tool = SerperDevTool()
 
@@ -118,8 +128,14 @@ def run_research(
     api_key: str | None = None,
     provider: str | None = None,
     model: str | None = None,
+    serper_api_key: str | None = None,
 ) -> str:
     """Run the research crew for a given topic and return the research brief."""
-    crew = build_crew(api_key=api_key, provider=provider, model=model)
+    crew = build_crew(
+        api_key=api_key,
+        provider=provider,
+        model=model,
+        serper_api_key=serper_api_key,
+    )
     result = crew.kickoff(inputs={"topic": topic})
     return str(result)
